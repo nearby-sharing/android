@@ -5,8 +5,10 @@ using ShortDev.Microsoft.ConnectedDevices.Messages.Connection.TransportUpgrade;
 using ShortDev.Microsoft.ConnectedDevices.Transports;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using MessageType = ShortDev.Microsoft.ConnectedDevices.Messages.MessageType;
 
 namespace ShortDev.Microsoft.ConnectedDevices.Session.Upgrade;
+
 internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo initialEndpoint) : UpgradeHandler(session, initialEndpoint)
 {
     private readonly ILogger _logger = session.Platform.CreateLogger<ClientUpgradeHandler>();
@@ -37,8 +39,6 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
         return false;
     }
 
-    static readonly IReadOnlyList<EndpointMetadata> UpgradeEndpoints = [EndpointMetadata.Tcp];
-
     UpgradeInstance? _currentUpgrade;
     public async ValueTask<CdpSocket> UpgradeAsync(CdpSocket oldSocket)
     {
@@ -47,8 +47,13 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
 
         try
         {
-            _logger.SendingUpgradeRequest(_currentUpgrade.Id, UpgradeEndpoints);
+            List<EndpointMetadata> endpoints = [];
+            foreach (var upgrader in _session.Platform.Transports.Select(x => x.Upgrader).WhereNotNull())
+            {
+                endpoints.Add(await upgrader.CreateUpgradeRequest());
+            }
 
+            _logger.SendingUpgradeRequest(_currentUpgrade.Id, endpoints);
             _session.SendMessage(
                 oldSocket,
                 new CommonHeader()
@@ -63,7 +68,7 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
                 new UpgradeRequest()
                 {
                     UpgradeId = _currentUpgrade.Id,
-                    Endpoints = UpgradeEndpoints
+                    Endpoints = endpoints
                 }
             );
 
@@ -77,43 +82,49 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
 
     void HandleUpgradeResponse(CdpSocket oldSocket, ref HeapEndianReader reader)
     {
-        if (_currentUpgrade == null)
+        if (_currentUpgrade is not { } upgrade)
             return;
 
         var msg = UpgradeResponse.Parse(ref reader);
-        _logger.UpgradeResponse(_currentUpgrade.Id, msg.Endpoints);
+        _logger.UpgradeResponse(upgrade.Id, msg.Endpoints);
 
-        FindNewEndpoint();
+        HandleUpgradeResponse(oldSocket, msg);
+    }
 
-        async void FindNewEndpoint()
+    async void HandleUpgradeResponse(CdpSocket oldSocket, UpgradeResponse msg)
+    {
+        if (_currentUpgrade is not { } upgrade)
+            return;
+
+        try
         {
-            var tasks = await Task.WhenAll(msg.Endpoints.Select(async endpoint =>
+            var firstFinalization = await msg.Endpoints
+                .Select(async endpoint =>
+                {
+                    if (_session.Platform.TryGetUpgrader(endpoint.TransportType) is not { } upgrader)
+                        return null;
+
+                    var metadata = msg.MetaData.FirstOrDefault(x => x.Type == endpoint.TransportType);
+                    return await upgrader.CreateUpgradeFinalization(endpoint, metadata);
+                })
+                .FirstNonNullAsync()
+                .AwaitWithTimeout(UpgradeInstance.Timeout);
+
+            if (firstFinalization is not (var response, var socket) || !upgrade.TryChooseSocket(socket))
             {
-                if (endpoint.TransportType != CdpTransportType.Tcp)
-                    return null; // ToDo: Only Tcp upgrade supported by Windows ?!
-
-                if (!int.TryParse(endpoint.Service, out var port))
-                    return null;
-
-                return await _session.Platform.TryCreateSocketAsync(endpoint, UpgradeInstance.Timeout).ConfigureAwait(false);
-            })).ConfigureAwait(false);
-
-            if (_currentUpgrade == null)
+                _ = upgrade.TrySetCanceled();
                 return;
+            }
 
-            if (!_currentUpgrade.TryChooseSocket(tasks.FirstOrDefault(x => x != null)))
-                return;
-
-            SendUpgradFinalization(oldSocket);
-
-            // Cancel after timeout if upgrade has not finished yet
-            await Task.Delay(UpgradeInstance.Timeout).ConfigureAwait(false);
-
-            _currentUpgrade?.TrySetCanceled();
+            SendUpgradFinalization(oldSocket, [response]);
+        }
+        catch (Exception ex)
+        {
+            _ = upgrade.TrySetCanceled();
         }
     }
 
-    void SendUpgradFinalization(CdpSocket socket)
+    void SendUpgradFinalization(CdpSocket socket, IReadOnlyList<EndpointMetadata> endpoints)
     {
         _session.SendMessage(
             socket,
@@ -126,7 +137,7 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
                 ConnectionMode = ConnectionMode.Proximal,
                 MessageType = ConnectionType.UpgradeFinalization
             },
-            new EndpointMetadataArray([EndpointMetadata.Tcp])
+            new EndpointMetadataArray(endpoints)
         );
     }
 
@@ -189,7 +200,7 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
 
     sealed class UpgradeInstance
     {
-        public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
+        public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
         public Guid Id { get; } = Guid.NewGuid();
 
@@ -207,16 +218,8 @@ internal sealed class ClientUpgradeHandler(CdpSession session, EndpointInfo init
             => _promise.Task.GetAwaiter();
 
         CdpSocket? _newSocket;
-        public bool TryChooseSocket(CdpSocket? newSocket)
-        {
-            if (newSocket is null)
-            {
-                _promise.TrySetCanceled();
-                return false;
-            }
-
-            return Interlocked.CompareExchange(ref _newSocket, newSocket, null) is null;
-        }
+        public bool TryChooseSocket(CdpSocket newSocket)
+            => Interlocked.CompareExchange(ref _newSocket, newSocket, null) is null;
 
         public CdpSocket? NewSocket
             => _newSocket;

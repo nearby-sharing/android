@@ -66,5 +66,5 @@ public sealed class BluetoothTransport(IBluetoothHandler handler) : ICdpTranspor
     }
 
     public EndpointInfo GetEndpoint()
-        => new(TransportType, _handler.MacAddress.ToStringFormatted(), Constants.RfcommServiceId);
+        => new(TransportType, _handler.MacAddress.ToHexStringUpper(), Constants.RfcommServiceId);
 }

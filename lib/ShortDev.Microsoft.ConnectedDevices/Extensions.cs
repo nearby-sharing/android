@@ -4,9 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 
 namespace ShortDev.Microsoft.ConnectedDevices;
+
 public static class Extensions
 {
     public static uint HighValue(this ulong value)
@@ -41,8 +41,11 @@ public static class Extensions
         catch { }
     }
 
-    public static string ToStringFormatted(this PhysicalAddress @this)
+    public static string ToHexStringUpper(this PhysicalAddress @this)
         => string.Join(':', Array.ConvertAll(@this.GetAddressBytes(), (x) => x.ToString("X2")));
+
+    public static string ToHexStringLower(this PhysicalAddress @this)
+        => string.Join(':', Array.ConvertAll(@this.GetAddressBytes(), (x) => x.ToString("x2")));
 
     public static void DisposeAll(params IEnumerable<IDisposable>[] disposables)
         => disposables.SelectMany(x => x).DisposeAll();
@@ -65,6 +68,54 @@ public static class Extensions
 
         if (exceptions.Count > 0)
             throw new AggregateException(exceptions);
+    }
+
+    public static IEnumerable<T> WhereNotNull<T>(this IEnumerable<T?> source) where T : class
+    {
+        foreach (var item in source)
+        {
+            if (item is not null)
+                yield return item;
+        }
+    }
+
+    public static async Task<T?> FirstNonNullAsync<T>(this IEnumerable<Task<T>> tasks)
+    {
+        await foreach (var task in Task.WhenEach(tasks))
+        {
+            var result = await task.ConfigureAwait(false);
+            if (result is null)
+                continue;
+
+            foreach (var item in tasks)
+            {
+                if (item != task)
+                    item.Forget();
+            }
+            return result;
+        }
+        return default;
+    }
+
+    public static async Task<TResult?> Raise<T, TResult>(this IEnumerable<T> source, Func<T, CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken = default)
+    {
+        using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var tasks = source.Select(x => operation(x, cancellationToken)).ToList();
+        while (tasks.Count > 0)
+        {
+            var completedTask = await Task.WhenAny(tasks).ConfigureAwait(false);
+            tasks.Remove(completedTask);
+
+            if (!completedTask.IsCompletedSuccessfully)
+            {
+                completedTask.Forget();
+                continue;
+            }
+
+            return await completedTask.ConfigureAwait(false);
+        }
+        return default;
     }
 
     public static ReadOnlyMemory<byte> ReadBytesWithLength<TReader>(this ref TReader reader) where TReader : struct, IEndianReader, allows ref struct

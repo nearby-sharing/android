@@ -5,7 +5,6 @@ namespace ShortDev.Microsoft.ConnectedDevices.Messages.Connection.TransportUpgra
 public readonly record struct EndpointMetadata(CdpTransportType Type, byte[] Data) : IBinaryWritable<EndpointMetadata>, IBinaryParsable<EndpointMetadata>
 {
     public static EndpointMetadata Tcp { get; } = new(CdpTransportType.Tcp, []);
-    public static EndpointMetadata WifiDirect { get; } = new(CdpTransportType.WifiDirect, []);
 
     public static EndpointMetadata Parse<TReader>(ref TReader reader) where TReader : struct, IEndianReader, allows ref struct
     {

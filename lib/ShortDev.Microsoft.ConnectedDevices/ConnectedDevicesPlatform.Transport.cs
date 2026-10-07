@@ -6,6 +6,9 @@ namespace ShortDev.Microsoft.ConnectedDevices;
 partial class ConnectedDevicesPlatform
 {
     readonly ConcurrentDictionary<CdpTransportType, ICdpTransport> _transportMap = new();
+
+    public IEnumerable<ICdpTransport> Transports => _transportMap.Values;
+
     public void AddTransport<T>(T transport) where T : ICdpTransport
     {
         _transportMap.AddOrUpdate(
@@ -20,10 +23,9 @@ partial class ConnectedDevicesPlatform
         );
     }
 
-    [Obsolete("Use overload instead")]
-    public T? TryGetTransport<T>() where T : ICdpTransport
-        => (T?)_transportMap.Values.SingleOrDefault(x => x is T);
-
     public ICdpTransport? TryGetTransport(CdpTransportType transportType)
         => _transportMap.GetValueOrDefault(transportType);
+
+    internal IUpgrader? TryGetUpgrader(CdpTransportType transportType)
+        => TryGetTransport(transportType)?.Upgrader;
 }

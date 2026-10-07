@@ -4,6 +4,7 @@ public static class Constants
 {
     public const int UdpPort = 5050;
     public const int TcpPort = 5040;
+    public const int WfdTcpPort = 5160;
 
     public const byte ProtocolVersion = 3;
     public const ushort Signature = 0x3030;

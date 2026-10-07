@@ -23,11 +23,17 @@ public record class EndpointInfo(
     }
 
     public static EndpointInfo FromTcp(IPAddress address, int port = Constants.TcpPort)
-    => FromTcp(address.ToString(), port);
+        => FromTcp(address.ToString(), port);
 
     public static EndpointInfo FromTcp(string address, int port = Constants.TcpPort)
         => new(CdpTransportType.Tcp, address, port.ToString());
 
+    public static EndpointInfo FromWiFiDirect(PhysicalAddress macAddress)
+        => new(CdpTransportType.WifiDirect, macAddress.ToHexStringLower(), "");
+
+    public static EndpointInfo FromWiFiDirectTcp(IPAddress address, int port = Constants.WfdTcpPort)
+        => new(CdpTransportType.Tcp, address.ToString(), port.ToString());
+
     public static EndpointInfo FromRfcommDevice(PhysicalAddress macAddress)
-        => new(CdpTransportType.Rfcomm, macAddress.ToStringFormatted(), Constants.RfcommServiceId);
+        => new(CdpTransportType.Rfcomm, macAddress.ToHexStringUpper(), Constants.RfcommServiceId);
 }

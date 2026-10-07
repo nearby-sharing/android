@@ -1,4 +1,5 @@
 ﻿using ShortDev.Microsoft.ConnectedDevices.Messages;
+using ShortDev.Microsoft.ConnectedDevices.Messages.Connection.TransportUpgrade;
 using ShortDev.Microsoft.ConnectedDevices.Messages.Discovery;
 using System.Globalization;
 using System.Net;
@@ -11,20 +12,28 @@ public sealed class NetworkTransport(
     int tcpPort = Constants.TcpPort, int udpPort = Constants.UdpPort
 ) : ICdpTransport, ICdpDiscoverableTransport
 {
+    readonly INetworkHandler _handler = handler;
+
     public int TcpPort { get; } = tcpPort;
     public int UdpPort { get; } = udpPort;
 
     TcpListener? _listener;
-    public INetworkHandler Handler { get; } = handler;
 
     public CdpTransportType TransportType { get; } = CdpTransportType.Tcp;
     public EndpointInfo GetEndpoint()
-        => new(TransportType, Handler.GetLocalIp().ToString(), TcpPort.ToString(CultureInfo.InvariantCulture));
+        => new(TransportType, _handler.GetLocalIp().ToString(), TcpPort.ToString(CultureInfo.InvariantCulture));
+
+    IUpgrader? ICdpTransport.Upgrader => field ??= new TcpUpgrader(this, _handler);
 
     public event DeviceConnectedEventHandler? DeviceConnected;
     public async Task Listen(CancellationToken cancellationToken)
     {
         var listener = _listener ??= new(IPAddress.Any, TcpPort);
+        await Listen(listener, socket => DeviceConnected?.Invoke(this, socket), cancellationToken);
+    }
+
+    internal static async Task Listen(TcpListener listener, Action<CdpSocket> onDeviceConnected, CancellationToken cancellationToken)
+    {
         listener.Start();
 
         try
@@ -38,15 +47,15 @@ public sealed class NetworkTransport(
 
                 client.NoDelay = true;
                 var stream = client.GetStream();
-                DeviceConnected?.Invoke(this, new()
+                onDeviceConnected(new()
                 {
                     Close = client.Close,
                     InputStream = stream,
                     OutputStream = stream,
                     Endpoint = new EndpointInfo(
-                        TransportType,
+                        CdpTransportType.Tcp, // TODO: Correct for wfd?
                         endPoint.Address.ToString(),
-                        TcpPort.ToString(CultureInfo.InvariantCulture)
+                        endPoint.Port.ToString(CultureInfo.InvariantCulture)
                     )
                 });
             }
@@ -55,7 +64,10 @@ public sealed class NetworkTransport(
         catch (ObjectDisposedException) { }
     }
 
-    public async Task<CdpSocket> ConnectAsync(EndpointInfo endpoint, CancellationToken cancellationToken = default)
+    public Task<CdpSocket> ConnectAsync(EndpointInfo endpoint, CancellationToken cancellationToken = default)
+        => ConnectTcpAsync(endpoint, cancellationToken);
+
+    internal static async Task<CdpSocket> ConnectTcpAsync(EndpointInfo endpoint, CancellationToken cancellationToken)
     {
         // ToDo: If the windows machine tries to connect back it uses the port assigned here not 5040!!
         TcpClient client = new();
@@ -267,5 +279,26 @@ public sealed class NetworkTransport(
 
         _listener?.Dispose();
         _udpclient.Dispose();
+    }
+
+    sealed class TcpUpgrader(NetworkTransport transport, INetworkHandler handler) : IUpgrader
+    {
+        public ValueTask<EndpointMetadata> CreateUpgradeRequest(CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(EndpointMetadata.Tcp);
+
+        public ValueTask<(EndpointMetadata, IReadOnlyList<EndpointInfo>)> CreateUpgradeResponse(EndpointMetadata metadata, CancellationToken cancellationToken = default)
+        {
+            var ip = handler.GetLocalIp();
+            return ValueTask.FromResult<(EndpointMetadata, IReadOnlyList<EndpointInfo>)>((EndpointMetadata.Tcp, [EndpointInfo.FromTcp(ip)]));
+        }
+
+        public async ValueTask<(EndpointMetadata response, CdpSocket socket)?> CreateUpgradeFinalization(EndpointInfo endpoint, EndpointMetadata metadata, CancellationToken cancellationToken = default)
+        {
+            var socket = await transport.ConnectAsync(endpoint, cancellationToken);
+            return (EndpointMetadata.Tcp, socket);
+        }
+
+        public ValueTask Cancel()
+            => ValueTask.CompletedTask;
     }
 }
