@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Net.NetworkInformation;
 using System.Text;
+using System.Text.Unicode;
 
 namespace ShortDev.Microsoft.ConnectedDevices.Transports.Bluetooth;
 
@@ -42,10 +43,19 @@ public sealed record BLeBeacon(DeviceType DeviceType, PhysicalAddress MacAddress
         if (flags != BeaconFlags.Public)
             return false;
 
+        var deviceAddress = reader.ReadPhysicalAddress();
+
+        var deviceNameLength = Math.Min(
+            Constants.BLeBeaconDeviceNameMaxByteLength,
+            reader.Stream.Length - reader.Stream.Position
+        );
+        Span<byte> deviceNameBuffer = stackalloc byte[(int)deviceNameLength];
+        reader.ReadBytes(deviceNameBuffer);
+
         data = new(
             deviceType,
-            reader.ReadPhysicalAddress(),
-            reader.ReadString((int)(reader.Stream.Length - reader.Stream.Position - 1))
+            deviceAddress,
+            Encoding.UTF8.GetString(deviceNameBuffer)
         );
 
         return true;
@@ -68,10 +78,9 @@ public sealed record BLeBeacon(DeviceType DeviceType, PhysicalAddress MacAddress
 
             writer.Write(MacAddress);
 
-            // ToDo: Don't crop characters wider that 2 bytes!
-            ReadOnlySpan<byte> deviceNameBuffer = Encoding.UTF8.GetBytes(DeviceName);
-            var deviceNameLength = Math.Min(deviceNameBuffer.Length, Constants.BLeBeaconDeviceNameMaxByteLength);
-            writer.Write(deviceNameBuffer[..deviceNameLength]);
+            Span<byte> deviceNameBuffer = stackalloc byte[Constants.BLeBeaconDeviceNameMaxByteLength];
+            Utf8.FromUtf16(DeviceName, deviceNameBuffer, out _, out var bytesWritten);
+            writer.Write(deviceNameBuffer[..bytesWritten]);
 
             return writer.Stream.WrittenSpan.ToArray();
         }

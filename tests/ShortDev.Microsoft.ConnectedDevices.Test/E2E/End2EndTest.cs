@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using ShortDev.Microsoft.ConnectedDevices.Encryption;
 using ShortDev.Microsoft.ConnectedDevices.NearShare;
+using ShortDev.Microsoft.ConnectedDevices.Transports;
 using ShortDev.Microsoft.ConnectedDevices.Transports.Bluetooth;
 using ShortDev.Microsoft.ConnectedDevices.Transports.Network;
 using System.Collections.Frozen;
@@ -28,7 +29,7 @@ public sealed class End2EndTest(ITestOutputHelper outputHelper)
         });
         ConnectedDevicesPlatform cdp = new(DeviceInfo, loggerFactory);
 
-        BluetoothHandler btHandler = new(network, new(Transports.CdpTransportType.Rfcomm, btAddress));
+        BluetoothHandler btHandler = new(network, new(CdpTransportType.Rfcomm, btAddress));
         cdp.AddTransport(new BluetoothTransport(btHandler));
 
         return cdp;
@@ -72,7 +73,7 @@ public sealed class End2EndTest(ITestOutputHelper outputHelper)
             NearShareSender sender = new(device1);
             await sender.SendUriAsync(
                 device: new("Device 2", DeviceType.Linux, Endpoint:
-                    new(Transports.CdpTransportType.Rfcomm, "81-7A-80-8F-D5-80", "ServiceId")
+                    new(CdpTransportType.Rfcomm, "81-7A-80-8F-D5-80", "ServiceId")
                 ), new Uri("https://nearshare.shortdev.de/"),
                 TestContext.Current.CancellationToken
             );
@@ -123,7 +124,7 @@ public sealed class End2EndTest(ITestOutputHelper outputHelper)
             NearShareSender sender = new(device1);
             await sender.SendFileAsync(
                 device: new("Device 2", DeviceType.Linux, Endpoint:
-                    new(Transports.CdpTransportType.Rfcomm, "81-7A-80-8F-D5-80", "ServiceId")
+                    new(CdpTransportType.Rfcomm, "81-7A-80-8F-D5-80", "ServiceId")
                 ),
                 CdpFileProvider.FromBuffer("TestFile", buffer),
                 new Progress<NearShareProgress>(),
