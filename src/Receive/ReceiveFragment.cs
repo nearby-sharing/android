@@ -1,7 +1,8 @@
 ﻿using Android.Bluetooth;
 using Android.Content;
+using Android.OS;
+using Android.Runtime;
 using Android.Views;
-using AndroidX.Navigation;
 using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.Dialog;
 using Google.Android.Material.ProgressIndicator;
@@ -17,7 +18,9 @@ using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using Environment = System.Environment;
 using SystemDebug = System.Diagnostics.Debug;
 
 namespace NearShare.Receive;
@@ -333,11 +336,60 @@ static class Extensions
         );
 
     public static CdpSocket ToCdp(this BluetoothSocket @this)
-        => new()
+    {
+        var (inputStream, outputStream) = @this.CreateStream();
+        return new()
         {
             InputStream = @this.InputStream ?? throw new NullReferenceException(),
             OutputStream = @this.OutputStream ?? throw new NullReferenceException(),
             Endpoint = @this.RemoteDevice!.ToCdp(),
             Close = @this.Close
         };
+    }
+
+    public static (Stream input, Stream output) CreateStream(this BluetoothSocket @this)
+    {
+        if (@this.TryCreateNativeStream() is { } nativeStream)
+            return (nativeStream, nativeStream);
+
+        return (
+            @this.InputStream ?? throw new InvalidOperationException($"Empty {nameof(BluetoothSocket.InputStream)}"),
+            @this.OutputStream ?? throw new InvalidOperationException($"Empty {nameof(BluetoothSocket.OutputStream)}")
+        );
+    }
+
+    static NetworkStream? TryCreateNativeStream(this BluetoothSocket socket)
+    {
+        ParcelFileDescriptor? pfd = null;
+        try
+        {
+            using var field = socket.Class.GetDeclaredField("mPfd");
+            field.Accessible = true;
+            pfd = field.Get(socket).JavaCast<ParcelFileDescriptor>()?.Dup();
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (pfd is null)
+            return null;
+
+        SafeSocketHandle? handle = null;
+        Socket? nativeSocket = null;
+        try
+        {
+            handle = new(pfd.DetachFd(), ownsHandle: true);
+            nativeSocket = new(handle);
+
+            return new NetworkStream(nativeSocket, ownsSocket: true);
+        }
+        catch
+        {
+            handle?.Dispose();
+            nativeSocket?.Dispose();
+
+            return null;
+        }
+    }
 }
