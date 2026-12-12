@@ -41,6 +41,7 @@ public sealed class App(nint javaReference, JniHandleOwnership transfer) : Appli
         {
             options.Dsn = "https://47f9f6c3642149a5af942e8484e64fe1@o646413.ingest.sentry.io/6437134";
             options.TracesSampleRate = 0.7;
+            options.Native.ExperimentalOptions.SignalHandlerStrategy = Sentry.Android.SignalHandlerStrategy.ChainAtStart;
 #if DEBUG
             options.Debug = true;
 #endif
