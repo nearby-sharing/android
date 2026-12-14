@@ -49,6 +49,7 @@ internal sealed class SettingsHomepageFragment : SettingsFragment
                 Summary = Resource.String.open_discord_summary,
                 Click = () => UIHelper.OpenDiscord(Activity!),
             },
+#if false
             new Setting.Card()
             {
                 Icon = new(
@@ -59,6 +60,7 @@ internal sealed class SettingsHomepageFragment : SettingsFragment
                 Summary = Resource.String.open_sponsor_summary,
                 Click = () => UIHelper.OpenSponsor(Activity!),
             },
+#endif
         },
 
         new SettingsGroup(Resource.String.category_about) {
