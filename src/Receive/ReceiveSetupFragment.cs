@@ -56,7 +56,7 @@ public sealed class ReceiveSetupFragment : Fragment
                 _viewBindings.InputLayout.Error = null;
 
                 preferences?.Edit()!
-                    .PutString(Preference_MacAddress, address.ToStringFormatted())!
+                    .PutString(Preference_MacAddress, address.ToHexStringUpper())!
                     .Commit();
 
                 this.NavController.NavigateUp();

@@ -59,7 +59,7 @@ internal static class UIHelper
 
         try
         {
-            Intent intent = new(Android.Provider.Settings.ActionAppLocaleSettings);
+            Intent intent = new(global::Android.Provider.Settings.ActionAppLocaleSettings);
             intent.SetData(AndroidUri.FromParts("package", activity.PackageName, null));
             activity.StartActivity(intent);
         }
@@ -96,6 +96,10 @@ internal static class UIHelper
             ManifestPermission.AccessCoarseLocation
         ],
 
+        ..OperatingSystem.IsAndroidVersionAtLeast(33) ? [
+            ManifestPermission.NearbyWifiDevices,
+        ] : Array.Empty<string>(),
+
         ..OperatingSystem.IsAndroidVersionAtLeast(37) ? [
             ManifestPermission.AccessLocalNetwork
         ] : Array.Empty<string>()
@@ -121,6 +125,10 @@ internal static class UIHelper
             ManifestPermission.ReadExternalStorage,
             ManifestPermission.WriteExternalStorage
         ],
+
+        ..OperatingSystem.IsAndroidVersionAtLeast(33) ? [
+            ManifestPermission.NearbyWifiDevices,
+        ] : Array.Empty<string>(),
 
         ..OperatingSystem.IsAndroidVersionAtLeast(37) ? [
             ManifestPermission.AccessLocalNetwork

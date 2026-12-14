@@ -12,7 +12,9 @@ using NearShare.Settings;
 [assembly: UsesPermission(ManifestPermission.Internet)]
 [assembly: UsesPermission(ManifestPermission.AccessLocalNetwork)]
 [assembly: UsesPermission(ManifestPermission.AccessNetworkState)]
+[assembly: UsesPermission(ManifestPermission.ChangeNetworkState)]
 [assembly: UsesPermission(ManifestPermission.AccessWifiState)]
+[assembly: UsesPermission(ManifestPermission.ChangeWifiState)]
 
 [assembly: UsesPermission(ManifestPermission.AccessFineLocation, MaxSdkVersion = 30)]
 [assembly: UsesPermission(ManifestPermission.AccessCoarseLocation, MaxSdkVersion = 30)]

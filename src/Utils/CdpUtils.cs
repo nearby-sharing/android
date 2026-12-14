@@ -5,10 +5,12 @@ using Microsoft.Extensions.Logging;
 using NearShare.Handlers;
 using NearShare.Receive;
 using NearShare.Settings;
+using NearShare.WiFiDirect;
 using ShortDev.Microsoft.ConnectedDevices;
 using ShortDev.Microsoft.ConnectedDevices.Encryption;
 using ShortDev.Microsoft.ConnectedDevices.Transports.Bluetooth;
 using ShortDev.Microsoft.ConnectedDevices.Transports.Network;
+using ShortDev.Microsoft.ConnectedDevices.Transports.WiFiDirect;
 using System.Net.NetworkInformation;
 
 namespace NearShare.Utils;
@@ -56,6 +58,9 @@ internal static class CdpUtils
 
         AndroidNetworkHandler networkHandler = new(context);
         cdp.AddTransport<NetworkTransport>(new(networkHandler));
+
+        AndroidWiFiDirectHandler wifiDirectHandler = new(context);
+        cdp.AddTransport<WiFiDirectTransport>(new(wifiDirectHandler));
 
         return cdp;
     }
